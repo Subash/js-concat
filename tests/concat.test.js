@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SourceMapConsumer } from 'source-map';
-import compile from '../lib/index.js';
+import compile, { resolveFile } from '../lib/index.js';
 
 const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 
@@ -153,4 +153,32 @@ test('Test sources skip files without output lines when joining with a sourcemap
   const output = path.resolve(fixtures, 'output/test.js');
   const result = await compile(`// @prepros-prepend 'test-a.js'`, { file, output, sourceMap: true });
   expect(result.sources.map((source)=> source.file)).toEqual([path.resolve(fixtures, 'input/test-a.js')]);
+});
+
+test('Test the `resolve` option finds appended and prepended files', async ()=> {
+  const file = path.resolve(fixtures, 'input/test.js');
+  const output = path.resolve(fixtures, 'output/test.js');
+  const calls = [];
+  const resolve = async (request, context)=> {
+    calls.push({ request, ...context });
+    return resolveFile(request.replace('renamed-', 'test-'), context);
+  };
+  const result = await compile(`// @prepros-prepend 'renamed-a.js'`, { file, output, rootDir: fixtures, resolve });
+  expect(result.sources.map((source)=> source.file)).toEqual([path.resolve(fixtures, 'input/test-a.js'), file]);
+  expect(calls).toEqual([{ request: 'renamed-a.js', baseDir: path.dirname(file), rootDir: fixtures }]);
+});
+
+test('Test the `resolve` option reports files it does not find', async ()=> {
+  const file = path.resolve(fixtures, 'input/test.js');
+  const output = path.resolve(fixtures, 'output/test.js');
+  const resolve = async ()=> undefined;
+  await expect(compile(`// @prepros-prepend 'test-a.js'`, { file, output, resolve })).rejects.toThrow(
+    'Unable to find the included file `test-a.js`'
+  );
+});
+
+test('Test `resolveFile` finds a file or its partial', async ()=> {
+  const baseDir = path.resolve(fixtures, 'input');
+  expect(await resolveFile('test-a', { baseDir, rootDir: fixtures })).toBe(path.resolve(baseDir, 'test-a.js'));
+  expect(await resolveFile('missing.js', { baseDir, rootDir: fixtures })).toBeUndefined();
 });

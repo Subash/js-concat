@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises';
 import Resolver from './resolver.js';
 import joinSources from './join-sources.js';
 
+export { resolveFile } from './resolver.js';
+
 async function readCodeMap(file, readMap) {
   const code = await readFile(file, 'utf-8');
   if(!readMap) return { code };
@@ -9,14 +11,14 @@ async function readCodeMap(file, readMap) {
   return { code, map };
 }
 
-async function getSources({ file, code, map, readMap, rootDir, parents }) {
+async function getSources({ file, code, map, readMap, rootDir, resolve, parents }) {
   if(!file) throw new Error('`file` is required');
   if(typeof code !== 'string') throw new Error('`code` must be a string');
   if(!parents) parents = [];
 
   let sources = [];
-  const children = await new Resolver({ file, code, rootDir, parents }).resolveAll();
-  const childOptions = { readMap, rootDir, parents: parents.concat(file) }; // add self to the parent of children files
+  const children = await new Resolver({ file, code, rootDir, resolve, parents }).resolveAll();
+  const childOptions = { readMap, rootDir, resolve, parents: parents.concat(file) }; // add self to the parent of children files
 
   // recursively read prepended sources
   for(const prepend of children.prepends) {
@@ -42,9 +44,10 @@ export default async function concat(code, options = {}) {
   const sourceMap = options.sourceMap || false;
   const rootDir = options.rootDir;
   const output = options.output;
+  const resolve = options.resolve;
 
   if(!output) throw new Error('`output` is required');
 
-  const sources = await getSources({ file, code, map, rootDir, readMap: sourceMap });
+  const sources = await getSources({ file, code, map, rootDir, resolve, readMap: sourceMap });
   return await joinSources(sources, { output, sourceMap });
 }

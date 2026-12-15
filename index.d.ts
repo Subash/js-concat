@@ -1,7 +1,15 @@
+export interface ResolveContext {
+  baseDir: string;
+  rootDir: string;
+}
+
+export type FileResolver = (request: string, context: ResolveContext) => Promise<string | undefined>;
+
 export interface ConcatOptions {
   file: string;
   output: string;
   rootDir?: string;
+  resolve?: FileResolver;
   sourceMap?: boolean;
   inputSourceMap?: string;
 }
@@ -17,6 +25,8 @@ export interface ConcatResult {
   map?: string;
   sources: ConcatSource[];
 }
+
+export const resolveFile: FileResolver;
 
 export default function concat(
   code: string,

@@ -4,6 +4,22 @@ import fs from 'node:fs/promises';
 const REGX_APPEND = /\/\/(\s+|)@(prepros-|codekit-|)append/;
 const REGX_PREPEND = /\/\/(\s+|)@(prepros-|codekit-|)prepend/;
 
+async function exists(file) {
+  return await fs.access(file, fs.constants.F_OK)
+    .then(()=> true)
+    .catch(()=> false);
+}
+
+export async function resolveFile(request, { baseDir }) {
+  const name = path.basename(request, '.js');
+  const possibleNames = [`${name}.js`, `_${name}.js`];
+
+  for(const name of possibleNames) {
+    const filePath = path.resolve(baseDir, path.dirname(request), name);
+    if(await exists(filePath)) return filePath;
+  }
+}
+
 export default class Resolver {
   constructor(options) {
     this.file = options.file;
@@ -11,12 +27,7 @@ export default class Resolver {
     this.parents = options.parents;
     this.baseDir = path.dirname(this.file);
     this.rootDir = options.rootDir || this.baseDir;
-  }
-
-  async exists(file) {
-    return await fs.access(file, fs.constants.F_OK)
-      .then(()=> true)
-      .catch(()=> false);
+    this.resolveFile = options.resolve || resolveFile;
   }
 
   getMatches(regx) {
@@ -44,12 +55,8 @@ export default class Resolver {
   }
 
   async _resolveMatch(match) {
-    const name = path.basename(match, '.js');
-    const possibleNames = [`${name}.js`, `_${name}.js`]; // file.js or _file.js partial
-    for(const name of possibleNames) {
-      const filePath = path.resolve(this.baseDir, path.dirname(match), name);
-      if(await this.exists(filePath)) return filePath;
-    }
+    const file = await this.resolveFile(match, { baseDir: this.baseDir, rootDir: this.rootDir });
+    if(file) return file;
     throw new Error(`Unable to find the included file \`${match}\``);
   }
 
@@ -83,9 +90,11 @@ export default class Resolver {
   async resolve(regx) {
     let result = [];
     const matches = this.getMatches(regx);
+
     for(const { match, line } of matches) {
       result = result.concat(await this.resolveMatch({ match, line }))
     }
+
     return result;
   }
 
@@ -93,6 +102,7 @@ export default class Resolver {
     const [ prepends, appends ] = await Promise.all(
       [ REGX_PREPEND, REGX_APPEND ].map(regx=> this.resolve(regx))
     );
+
     return { prepends, appends };
   }
 }
